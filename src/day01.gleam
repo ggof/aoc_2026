@@ -1,7 +1,7 @@
 import gleam/dict
+import gleam/function
 import gleam/int
 import gleam/list
-import gleam/option
 import gleam/result
 import gleam/string
 import simplifile
@@ -33,9 +33,8 @@ fn run_part(input, order) {
 
   use nbs <- result.try(items)
 
-  list.fold(nbs, dict.new(), fn(d, i) {
-    dict.upsert(d, i, fn(o) { option.unwrap(o, 0) + 1 })
-  })
+  list.group(nbs, function.identity)
+  |> dict.map_values(fn(_, v) { list.length(v) })
   |> dict.to_list
   |> list.sort(order)
   |> list.take(3)
