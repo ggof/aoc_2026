@@ -9,7 +9,6 @@ type Instruction {
   At(x: Int, y: Int)
   From(from: String, dx: Int, dy: Int)
   Between(a: String, b: String)
-  DoubleDistance(a: String, b: String)
 }
 
 pub fn execute() {
@@ -19,7 +18,11 @@ pub fn execute() {
   Ok([part1(instructions), part2(instructions)] |> string.join("\n"))
 }
 
-fn part1(instructions) {
+fn part1(instructions: List(#(String, Instruction))) {
+  let instructions =
+    list.group(instructions, fn(kv) { kv.0 })
+    |> dict.map_values(fn(_, v) { list.map(v, fn(v) { v.1 }) })
+    |> dict.to_list
   let solved = solve_all(dict.new(), instructions)
   let assert Ok(#(x, y)) = dict.get(solved, "SHOVEL")
   { int.to_string(x) <> "," <> int.to_string(y) } |> echo
@@ -33,25 +36,14 @@ fn part1(instructions) {
 // on pourrait remplacer les "Between" par 2 "From". Dans la liste de unsolved, 
 // chaque key serait une liste d'instructions possible. Une fois qu'on a un At,
 // on collapse et on ajoute a solved?
-fn part2(instructions) {
-  let instructions = list.flat_map(instructions, expand)
+fn part2(instructions: List(#(String, Instruction))) {
+  let instructions =
+    list.group(instructions, fn(kv) { kv.0 })
+    |> dict.map_values(fn(_, v) { list.map(v, fn(v) { v.1 }) })
+    |> dict.to_list
   let solved = solve_all(dict.new(), instructions)
   let assert Ok(#(x, y)) = dict.get(solved, "X")
   { int.to_string(x) <> "," <> int.to_string(y) } |> echo
-}
-
-// transform instructions into a list(#(String, List(Instruction)))
-// we'll do the strict minimum for now; only make the From bi-directional
-fn expand(instr) {
-  case instr {
-    #(key, From(k, dx, dy)) -> [instr, #(k, From(key, -dx, -dy))]
-    #(key, Between(a, b)) -> [
-      instr,
-      #(a, DoubleDistance(b, key)),
-      #(b, DoubleDistance(a, key)),
-    ]
-    _ -> [instr]
-  }
 }
 
 fn parse_instruction(line: String) {
@@ -87,7 +79,7 @@ fn parse_between(parts) {
 
 fn solve_all(
   solved: dict.Dict(String, #(Int, Int)),
-  remaining: List(#(String, Instruction)),
+  remaining: List(#(String, List(Instruction))),
 ) {
   let #(solvable, unsolvable) =
     list.partition(remaining, can_be_solved(solved, _))
@@ -99,23 +91,36 @@ fn solve_all(
   }
 }
 
-fn can_be_solved(graph, val) {
-  let #(_, instr) = val
-
-  case instr {
-    At(_, _) -> True
-    Between(a, b) ->
-      [dict.get(graph, a), dict.get(graph, b)] |> result.all() |> result.is_ok
-    From(a, _, _) -> result.is_ok(dict.get(graph, a))
-    DoubleDistance(a, b) ->
-      [dict.get(graph, a), dict.get(graph, b)] |> result.all() |> result.is_ok
-  }
+fn can_be_solved(graph, val: #(String, List(Instruction))) {
+  list.any(val.1, fn(instr) {
+    case instr {
+      At(_, _) -> True
+      Between(a, b) ->
+        [dict.get(graph, a), dict.get(graph, b)] |> result.all() |> result.is_ok
+      From(a, _, _) -> result.is_ok(dict.get(graph, a))
+    }
+  })
 }
 
-fn solve(solved, cur: #(String, Instruction)) {
-  case simplify_if_possible(solved, cur.1) {
-    At(x, y) -> dict.insert(solved, cur.0, #(x, y))
-    _ -> solved
+fn solve(solved, cur: #(String, List(Instruction))) {
+  let res =
+    list.map(cur.1, simplify_if_possible(solved, _))
+    |> list.find(fn(cur) {
+      case cur {
+        At(_, _) -> True
+        _ -> False
+      }
+    })
+
+  case res {
+    Ok(At(x, y)) -> dict.insert(solved, cur.0, #(x, y))
+    _ ->
+      panic as {
+        cur.0
+        <> " cannot be simplified from equations: ["
+        <> { list.map(cur.1, to_string) |> string.join(",") }
+        <> "]"
+      }
   }
 }
 
@@ -133,12 +138,21 @@ fn simplify_if_possible(solved, val) {
         _, _ -> val
       }
     }
-    DoubleDistance(a, b) ->
-      case dict.get(solved, a), dict.get(solved, b) {
-        Ok(#(xa, ya)), Ok(#(xb, yb)) ->
-          At(xa + { xa - xb } * 2, ya + { ya - yb } * 2)
-        _, _ -> val
-      }
     _ -> val
+  }
+}
+
+fn to_string(i: Instruction) {
+  case i {
+    At(x:, y:) -> "At(" <> int.to_string(x) <> ", " <> int.to_string(y) <> ")"
+    From(from:, dx:, dy:) ->
+      "From("
+      <> from
+      <> ", "
+      <> int.to_string(dx)
+      <> ", "
+      <> int.to_string(dy)
+      <> ")"
+    Between(a:, b:) -> "Between(" <> a <> ", " <> b <> ")"
   }
 }
