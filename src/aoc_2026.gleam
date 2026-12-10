@@ -1,3 +1,4 @@
+import day07
 import day06
 import day05
 import day03
@@ -26,6 +27,7 @@ pub fn main() -> Nil {
       "03" -> day03.execute()
       "05" -> day05.execute()
       "06" -> day06.execute()
+      "07" -> day07.execute()
       _ -> Error("not implemented")
     }
   }
