@@ -1,7 +1,7 @@
 import gleam/deque
 import gleam/dict
+import gleam/int
 import gleam/list
-import gleam/option
 import gleam/result
 import gleam/set
 import gleam/string
@@ -27,12 +27,7 @@ type Position {
   Position(x: Int, y: Int)
 }
 
-const neighbours = [
-  Position(0, -1),
-  Position(1, 0),
-  Position(0, 1),
-  Position(-1, 0),
-]
+const neighbours = [Top, Right, Bottom, Left]
 
 pub fn execute() {
   let assert Ok(input) = simplifile.read("input/12.txt")
@@ -53,8 +48,32 @@ pub fn execute() {
         |> list.map(string.to_graphemes)
         |> build_recursive()
 
-      #(name, mundane, recursive)
+      #(name, #(recursive, mundane))
     })
+    |> dict.from_list
+
+  let mundanes =
+    dict.fold(parts, dict.new(), fn(acc, k, v) {
+      dict.insert(acc, k, solve_mundane(v.1))
+    })
+
+  let recurses =
+    int.range(0, 8, mundanes, fn(acc, _) {
+      dict.fold(parts, dict.new(), fn(nacc, k, v) {
+        dict.insert(nacc, k, solve_recursive(v.0, acc))
+      })
+    })
+  let assert Ok(t) = dict.get(parts, "T")
+  let assert Ok(e) =
+    recurse_bfs(
+      deque.from_list([[#(dir_to_pos(Left), Left, 0)]]),
+      t.0,
+      recurses,
+      Right,
+    )
+
+  echo e.cost
+  Ok(e.cost |> int.to_string)
 }
 
 fn build_mundane(grid: List(List(String))) -> set.Set(Position) {
@@ -76,60 +95,62 @@ fn build_recursive(grid: List(List(String))) -> dict.Dict(Position, String) {
   })
 }
 
-fn solve_mundane(
-  mundane: set.Set(Position),
-) -> List(#(Direction, Direction, Int)) {
-  // initial positions in a mundane grid is easy
-  let starts =
-    [
-      Position(9, 0),
-      Position(18, 9),
-      Position(9, 18),
-      Position(0, 9),
-    ]
-    |> list.combination_pairs
+fn solve_mundane(mundane: set.Set(Position)) -> SimplifiedRoom {
+  let pairs = list.combination_pairs([Top, Right, Bottom, Left])
 
-  let paths =
-    list.map(starts, fn(tup) {
-      let #(a, b) = tup
-      mundane_bfs(deque.from_list([[a]]), mundane, b)
-    })
-
-  let edges =
-    starts
-    |> list.map(fn(tup) {
-      let #(a, b) = tup
-      #(pos_to_edge(a), pos_to_edge(b))
-    })
-
-  list.zip(edges, paths)
-  |> list.filter(fn(pair) { option.is_some(pair.1) })
-  |> list.map(fn(pair) {
-    let assert option.Some(lst) = pair.1
-    #(pair.0.0, pair.0.1, list.length(lst))
+  list.map(pairs, fn(pair) {
+    #(
+      pair.0,
+      mundane_bfs(deque.from_list([[dir_to_pos(pair.0)]]), mundane, pair.1),
+    )
   })
+  |> list.fold(dict.new(), fn(acc, re) {
+    result.map(re.1, fn(e) {
+      dict.insert(acc, re.0, [e, ..result.unwrap(dict.get(acc, re.0), [])])
+    })
+    |> result.unwrap(acc)
+  })
+  |> backfill
 }
 
 fn solve_recursive(
-  recursive: dict.Dict(#(Int, Position), String),
-  mundanes: dict.Dict(CacheKey, List(#(Edge, Edge, Int))),
-) {
-  todo
+  recursed: dict.Dict(Position, String),
+  mundanes: dict.Dict(String, SimplifiedRoom),
+) -> SimplifiedRoom {
+  let pairs = list.combination_pairs([Top, Right, Bottom, Left])
+  list.map(pairs, fn(pair) {
+    #(
+      pair.0,
+      recurse_bfs(
+        deque.from_list([[#(dir_to_pos(pair.0), mirror(pair.0), 0)]]),
+        recursed,
+        mundanes,
+        pair.1,
+      ),
+    )
+  })
+  |> list.fold(dict.new(), fn(acc, cur) {
+    result.map(cur.1, fn(e) {
+      dict.insert(acc, cur.0, [e, ..result.unwrap(dict.get(acc, cur.0), [])])
+    })
+    |> result.unwrap(acc)
+  })
+  |> backfill
 }
 
 fn mundane_bfs(
   q: deque.Deque(List(Position)),
   grid: set.Set(Position),
-  end: Position,
+  end: Direction,
 ) {
-  use #(p, q) <- option.then(deque.pop_front(q) |> option.from_result)
-  use next <- option.then(list.first(p) |> option.from_result)
+  use #(p, q) <- result.try(deque.pop_front(q))
+  use next <- result.try(list.first(p))
 
-  case next == end {
-    True -> option.Some(p)
+  case next == dir_to_pos(end) {
+    True -> Ok(Edge(end, list.length(p) - 1))
     False ->
       neighbours
-      |> list.map(position_add(_, next))
+      |> list.map(move(next, _))
       |> list.filter(fn(x) { !list.contains(p, x) })
       |> list.filter(set.contains(grid, _))
       |> list.map(list.prepend(p, _))
@@ -138,37 +159,57 @@ fn mundane_bfs(
   }
 }
 
-type Key =
-  #(Position, Direction, Int)
-
 fn recurse_bfs(
-  q: deque.Deque(List(Key)),
+  q: deque.Deque(List(#(Position, Direction, Int))),
   recursed: dict.Dict(Position, String),
   mundanes: dict.Dict(String, SimplifiedRoom),
+  end: Direction,
 ) {
   use #(p, q) <- result.try(deque.pop_front(q))
   use cur <- result.try(list.first(p))
+  let epos = dir_to_pos(end)
 
-  {
-    use r <- result.try(dict.get(recursed, cur.0))
-    use m <- result.try(dict.get(mundanes, r))
-    let ndir = mirror(cur.1)
-    use es <- result.try(dict.get(m, ndir))
-    list.fold(es, q, fn(acc, e) {
-      deque.push_back(acc, [
-        #(pos_plus_dir(cur.0, e.dir), e.dir, e.cost + 1),
-        ..p
-      ])
-    })
-    |> Ok
+  case cur.0 == dir_to_pos(end) {
+    True ->
+      dict.get(recursed, epos)
+      |> result.try(dict.get(mundanes, _))
+      |> result.try(dict.get(_, mirror(cur.1)))
+      |> result.try(list.find(_, fn(e) { e.dir == end }))
+      |> result.map(fn(e) { Edge(end, cur.2 + e.cost) })
+      |> result.lazy_or(fn() { recurse_bfs(q, recursed, mundanes, end) })
+    False -> {
+      dict.get(recursed, cur.0)
+      |> result.try(dict.get(mundanes, _))
+      |> result.try(dict.get(_, mirror(cur.1)))
+      |> result.unwrap([])
+      |> list.filter(fn(e) {
+        recursed
+        |> dict.get(move(cur.0, e.dir))
+        |> result.try(dict.get(mundanes, _))
+        |> result.try(dict.get(_, mirror(e.dir)))
+        |> result.is_ok
+      })
+      |> list.fold(q, fn(acc, e) {
+        deque.push_back(acc, [
+          #(move(cur.0, e.dir), e.dir, cur.2 + e.cost + 1),
+          ..p
+        ])
+      })
+      |> recurse_bfs(recursed, mundanes, end)
+    }
   }
 }
 
-fn position_add(pa: Position, pb: Position) {
-  Position(pa.x + pb.x, pa.y + pb.y)
+fn backfill(sr: SimplifiedRoom) -> SimplifiedRoom {
+  dict.fold(sr, sr, fn(acc, k, vs) {
+    list.fold(vs, acc, fn(acc, v) {
+      let edges = dict.get(acc, v.dir) |> result.unwrap([])
+      dict.insert(acc, v.dir, [Edge(k, v.cost), ..edges])
+    })
+  })
 }
 
-fn pos_plus_dir(p: Position, d: Direction) {
+fn move(p: Position, d: Direction) {
   case d {
     Top -> Position(p.x, p.y - 1)
     Right -> Position(p.x + 1, p.y)
@@ -177,13 +218,12 @@ fn pos_plus_dir(p: Position, d: Direction) {
   }
 }
 
-fn pos_to_edge(pos) {
-  case pos {
-    Position(_, 0) -> Top
-    Position(size, _) -> Right
-    Position(_, size) -> Bottom
-    Position(0, _) -> Left
-    _ -> panic as "not an edge"
+fn dir_to_pos(d) {
+  case d {
+    Top -> Position(size / 2, 0)
+    Right -> Position(size - 1, size / 2)
+    Bottom -> Position(size / 2, size - 1)
+    Left -> Position(0, size / 2)
   }
 }
 
