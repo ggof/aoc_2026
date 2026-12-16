@@ -72,6 +72,7 @@ pub fn execute() {
   deque.from_list([[State(dir_to_pos(Left), mirror(Left), 0)]])
   |> recurse_bfs(t.0, tiles, Right)
   |> result.map(fn(e) { int.to_string(e.cost) })
+  |> result.replace_error("no path possible")
 }
 
 fn build_mundane(grid: List(List(String))) -> set.Set(Position) {

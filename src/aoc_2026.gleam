@@ -1,3 +1,4 @@
+import day04
 import day12
 import day11
 import day10
@@ -30,6 +31,7 @@ pub fn main() -> Nil {
       "01" -> day01.execute()
       "02" -> day02.execute()
       "03" -> day03.execute()
+      "04" -> day04.execute()
       "05" -> day05.execute()
       "06" -> day06.execute()
       "07" -> day07.execute()
