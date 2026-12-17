@@ -1,4 +1,5 @@
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/string
 import simplifile
@@ -27,19 +28,15 @@ type Position {
 }
 
 pub fn execute() {
-  // TODO: build the grid
   let assert Ok(input) = simplifile.read("input/09.txt")
-  let grid = input |> string.split("\n") |> list.map(string.to_graphemes)
-  let grid = list.index_fold(grid, dict.new(), to_grid)
-  // TODO: keys to list
+  let grid =
+    input
+    |> string.split("\n")
+    |> list.map(string.to_graphemes)
+    |> list.index_fold(dict.new(), to_grid)
   let keys = dict.keys(grid)
-  // TODO: recursive_check(grid, keys)
   let grid = recursive_check(grid, keys)
-  // TODO: value filter_value(grid, trace)
-  echo grid
-  // TODO: calculate total
-  echo calculate_total(grid)
-  Ok("")
+  Ok(int.to_string(calculate_total(grid)))
 }
 
 fn calculate_total(grid: dict.Dict(Position, Connection)) {

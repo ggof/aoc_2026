@@ -13,7 +13,7 @@ type Button {
 }
 
 pub fn execute() {
-  let input = [
+  [
     Map(1, 9),
     Map(0, 7),
     BackSpace,
@@ -24,14 +24,12 @@ pub fn execute() {
     ToOctal,
     DivideBy(3),
   ]
-
-  let combinations = all_permutations(input)
-
-  let totals =
-    list.map(combinations, list.fold(_, 0, apply))
-    |> list.unique
-
-  int.sum(totals) |> int.to_string |> Ok
+  |> all_permutations
+  |> list.map(list.fold(_, 0, apply))
+  |> list.unique
+  |> int.sum()
+  |> int.to_string
+  |> Ok
 }
 
 fn apply(acc: Int, btn: Button) -> Int {

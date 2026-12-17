@@ -4,6 +4,7 @@ import gleam/list
 import gleam/result
 import gleam/set
 import gleam/string
+import position
 import simplifile
 
 fn complete_grid(input) {
@@ -80,17 +81,17 @@ pub fn execute() {
 
   let assert Ok(input) =
     simplifile.read("input/06.txt") |> result.map(string.trim_end)
-  let graph =
+  let grid =
     input
     |> string.split("\n")
     |> list.fold(dict.new(), folder)
     |> complete_grid
-  let grid = graph |> build_grid |> echo
+    |> build_grid
   let size = list.length(grid)
   let half = size / 2
   let assert [col, ..] = list.drop(grid, half)
   let assert [item, ..] = list.drop(col, half)
-  Ok(item |> int.to_string)
+  [part1(grid), part2(grid)] |> string.join("\n") |> Ok
 }
 
 fn must_parse(s) {
@@ -101,4 +102,32 @@ fn must_parse(s) {
 fn must_get(d, k) {
   let assert Ok(v) = dict.get(d, k)
   v
+}
+
+fn to_grid(lst) {
+  list.index_fold(lst, dict.new(), fn(acc, cur, y) {
+    list.index_fold(cur, acc, fn(acc, cur, x) {
+      dict.insert(acc, cur, position.Position(x, y))
+    })
+  })
+}
+
+fn part1(grid) {
+  let size = list.length(grid)
+  let half = size / 2
+  let assert [col, ..] = list.drop(grid, half)
+  let assert [item, ..] = list.drop(col, half)
+  int.to_string(item)
+}
+
+fn part2(grid) {
+  let grid = to_grid(grid)
+  let assert Ok(p1) = dict.get(grid, 1)
+  let assert Ok(p2026) = dict.get(grid, 2026)
+  let p2026t =
+    position.difference(
+      p2026,
+      position.difference(p1, position.Position(47, 30)),
+    )
+  int.to_string(p2026t.x) <> "," <> int.to_string(p2026t.y)
 }

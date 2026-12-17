@@ -27,8 +27,8 @@ fn part2(input) {
 }
 
 fn shortest_prefix(str: List(String), len: Int) -> List(String) {
-  list.sized_chunk(str, len)
-  |> list.try_fold(list.take(str, len), fn(acc, cur) {
+  let assert [pattern, ..rest] = list.sized_chunk(str, len)
+  list.try_fold(rest, pattern, fn(acc, cur) {
     case pattern_matches(acc, cur) {
       True -> Ok(replace_unknowns(acc, cur))
       False -> Error(Nil)

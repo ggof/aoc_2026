@@ -30,20 +30,18 @@ type GridState {
 
 pub fn execute() {
   let assert Ok(input) = simplifile.read("input/10.txt")
-  let parts = string.split(input, "\n\n")
-  let grids =
-    list.map(parts, string.split(_, "\n"))
-    |> list.map(list.map(_, string.to_graphemes))
-
-  part1(grids)
+  string.split(input, "\n\n")
+  |> list.map(string.split(_, "\n"))
+  |> list.map(list.map(_, string.to_graphemes))
+  |> part1()
   |> int.to_string
   |> Ok
 }
 
 fn part1(grids) {
-  let states = grids |> list.map(build)
-
-  list.fold(states, 1, fn(acc, state) {
+  grids
+  |> list.map(build)
+  |> list.fold(1, fn(acc, state) {
     let assert Ok(pairs) = list.strict_zip(state.starts, state.stops)
 
     pairs
